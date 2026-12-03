@@ -111,6 +111,27 @@ object Cloud {
         note(ctx, "Signed out", false)
     }
 
+    // ------------------------------------------------------------------ trucks
+
+    fun createTruck(ctx: Context, number: String, label: String?): String {
+        val cfg = load(ctx)
+        val (code, body) = httpJson("POST", "${cfg.server}/api/trucks", cfg.token,
+            JSONObject().put("number", number.trim())
+                .put("label", if (label.isNullOrBlank()) JSONObject.NULL else label.trim()))
+        if (code != 200) throw IllegalStateException(errMessage(body, code))
+        return body.optString("id")
+    }
+
+    fun updateTruck(ctx: Context, id: Long, number: String, label: String?, active: Boolean): String {
+        val cfg = load(ctx)
+        val (code, body) = httpJson("PATCH", "${cfg.server}/api/trucks/$id", cfg.token,
+            JSONObject().put("number", number.trim())
+                .put("label", if (label.isNullOrBlank()) JSONObject.NULL else label.trim())
+                .put("is_active", active))
+        if (code != 200) throw IllegalStateException(errMessage(body, code))
+        return "ok"
+    }
+
     // -------------------------------------------------------------------- sync
 
     /** Push local-only fills, then mirror the server's state into the local database. */

@@ -164,4 +164,36 @@ manage users, rotate the code, or edit someone else's fill. Admin-only actions s
   existing fleet data. The throwaway account was deleted afterwards.
 - Field-to-field focus now advances on the keyboard's Next key (it did not before).
 
+---
+
+# v0.4 — NAS mirror moved to the server
+
+The phone no longer speaks SMB at all. **Every client request goes to
+`https://fuel.trihardgaming.com` and nothing else** — the server (on the LAN, with write access
+to the share) writes the NAS copy.
+
+Why: from cellular, `192.168.50.28:445` is unreachable, and the app surfaced
+`STATUS_LOGON_FAILURE (0x0000006d)` — which reads like a bad password but was really "no route to
+that host". SMB cannot be tunnelled through Cloudflare's HTTP proxy, so the phone must never try.
+
+What the server does now (`server/app/nas.py`):
+
+- after every write (entry create/edit/delete, truck changes, account changes) a debounced
+  background thread rewrites `\\192.168.50.28\AI\fuel-log\`:
+  `fuel-log.json`, `fuel-log.csv`, and `backup/fuel-log-<timestamp>.json` (newest 30 kept);
+- failures never break the API — they land in `mirror.last_status` and in the server log;
+- `GET /api/health` reports the last mirror result; `POST /api/mirror` (admin) forces a write.
+
+The app's Settings now shows a **BACKUP** card that names the NAS path and offers local
+JSON/CSV export to `Downloads/FuelLog`, with no credentials to type. The `smbj`/`bouncycastle`
+dependencies are gone: the APK dropped from 31.5 MB to 22.9 MB.
+
+Also in 0.4: trucks are managed through the API (`POST/PATCH /api/trucks`), so a truck added on
+one phone shows up on everyone's, and only an admin account gets the Add/Edit controls.
+
+**Verified:** mirror fires from a public API call (`3 fills -> \\192.168.50.28\AI\fuel-log at
+13:48:11`, files rewritten on the share); app sign-in, sync and Settings render clean with no
+NAS error; 12/12 server tests still green with mirroring disabled under test.
+
+
 

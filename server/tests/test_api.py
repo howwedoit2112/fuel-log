@@ -8,6 +8,7 @@ import pytest
 
 TMP = tempfile.mkdtemp(prefix="fuellog-test-")
 os.environ["FUEL_DB"] = str(pathlib.Path(TMP) / "test.db")
+os.environ["FUEL_MIRROR"] = "off"   # never write test rows to the real NAS mirror
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 

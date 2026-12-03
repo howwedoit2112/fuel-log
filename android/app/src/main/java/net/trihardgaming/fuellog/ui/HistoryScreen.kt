@@ -37,7 +37,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.trihardgaming.fuellog.data.EntryView
-import net.trihardgaming.fuellog.data.NasSync
 import net.trihardgaming.fuellog.data.Repo
 import net.trihardgaming.fuellog.data.Truck
 import net.trihardgaming.fuellog.util.Fmt
@@ -141,7 +140,6 @@ fun HistoryScreen(db: SQLiteDatabase, version: Int, onChanged: () -> Unit) {
                                         scope.launch {
                                             withContext(Dispatchers.IO) {
                                                 Repo.softDelete(db, e.id)
-                                                NasSync.syncQuietly(ctx, db)
                                             }
                                             expandedId = -1L
                                             onChanged()
@@ -152,7 +150,6 @@ fun HistoryScreen(db: SQLiteDatabase, version: Int, onChanged: () -> Unit) {
                                         scope.launch {
                                             withContext(Dispatchers.IO) {
                                                 Repo.restore(db, e.id)
-                                                NasSync.syncQuietly(ctx, db)
                                             }
                                             expandedId = -1L
                                             onChanged()
@@ -254,7 +251,6 @@ private fun EditEntryDialog(
                     if (outcome is net.trihardgaming.fuellog.data.SaveOutcome.Invalid) {
                         error = outcome.message
                     } else {
-                        withContext(Dispatchers.IO) { NasSync.syncQuietly(ctx, db) }
                         onSaved()
                     }
                 }

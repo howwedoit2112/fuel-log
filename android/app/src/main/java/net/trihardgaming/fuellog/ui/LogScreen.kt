@@ -43,7 +43,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.trihardgaming.fuellog.data.EntryView
-import net.trihardgaming.fuellog.data.NasSync
 import net.trihardgaming.fuellog.data.Repo
 import net.trihardgaming.fuellog.data.SaveOutcome
 import net.trihardgaming.fuellog.data.Truck
@@ -145,7 +144,6 @@ fun LogScreen(
                     gallons = ""
                     mileage = ""
                     note = ""
-                    withContext(Dispatchers.IO) { NasSync.syncQuietly(ctx, db) }
                     onChanged()
                 }
             }
@@ -291,7 +289,6 @@ fun LogScreen(
                         scope.launch {
                             withContext(Dispatchers.IO) {
                                 Repo.softDelete(db, lastSavedId)
-                                NasSync.syncQuietly(ctx, db)
                             }
                             result = null
                             onChanged()

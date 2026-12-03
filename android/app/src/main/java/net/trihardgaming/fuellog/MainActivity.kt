@@ -32,7 +32,6 @@ import kotlinx.coroutines.withContext
 import net.trihardgaming.fuellog.data.Cloud
 import net.trihardgaming.fuellog.data.FuelDb
 import net.trihardgaming.fuellog.ui.SplashScreen
-import net.trihardgaming.fuellog.data.NasSync
 import net.trihardgaming.fuellog.ui.Bg
 import net.trihardgaming.fuellog.ui.DashboardScreen
 import net.trihardgaming.fuellog.ui.FuelLogTheme
@@ -73,7 +72,6 @@ fun FuelLogApp() {
         if (authed) {
             withContext(Dispatchers.IO) {
                 Cloud.syncQuietly(ctx, db)
-                NasSync.syncQuietly(ctx, db)
             }
             tick += 1
         }

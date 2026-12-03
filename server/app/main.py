@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from . import auth, db, logic
+from .nas import mirror
 
 app = FastAPI(title="Fuel Log", version="0.3.0")
 
@@ -126,7 +127,16 @@ class TruckIn(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "service": "fuel-log", "version": app.version}
+    return {"ok": True, "service": "fuel-log", "version": app.version, "nas": mirror.last_status}
+
+
+@app.post("/api/mirror")
+def mirror_now(admin: sqlite3.Row = Depends(require_admin)):
+    """Write the NAS snapshot now (admin). Normal writes mirror automatically."""
+    try:
+        return {"ok": True, "status": mirror.write_now()}
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, {"error": {"code": "mirror_failed", "message": str(exc)}})
 
 
 # ------------------------------------------------------------------------ auth
@@ -149,6 +159,7 @@ def login(body: LoginIn, request: Request, c: sqlite3.Connection = Depends(get_c
     token = auth.create_session(c, row["id"])
     audit(c, row["id"], "login", row["username"])
     c.commit()
+    mirror.schedule()
     return {
         "token": token,
         "user": {"id": row["id"], "username": row["username"],
@@ -200,6 +211,7 @@ def register(body: RegisterIn, request: Request, c: sqlite3.Connection = Depends
     user_id = int(cur.lastrowid or 0)
     audit(c, user_id, "user_register", username, f"from {ip}")
     c.commit()
+    mirror.schedule()
 
     auth.clear_failures(c, bucket)
     token = auth.create_session(c, user_id)
@@ -221,6 +233,7 @@ def rotate_signup_code(c: sqlite3.Connection = Depends(get_conn),
     code = db.rotate_signup_code(c)
     audit(c, admin["id"], "signup_code_rotate", None)
     c.commit()
+    mirror.schedule()
     return {"code": code}
 
 
@@ -294,6 +307,7 @@ def create_entry(body: EntryIn, c: sqlite3.Connection = Depends(get_conn),
     )
     audit(c, user["id"], "entry_create", str(cur.lastrowid), f"truck {truck['number']} {body.gallons_milli/1000:.1f} gal")
     c.commit()
+    mirror.schedule()
     return {"id": cur.lastrowid, "odometer_reset": bool(reset)}
 
 
@@ -331,6 +345,7 @@ def update_entry(entry_id: int, body: EntryPatch, c: sqlite3.Connection = Depend
     )
     audit(c, user["id"], "entry_edit", str(entry_id))
     c.commit()
+    mirror.schedule()
     return {"ok": True}
 
 
@@ -345,6 +360,7 @@ def delete_entry(entry_id: int, c: sqlite3.Connection = Depends(get_conn),
     c.execute("UPDATE entries SET deleted_at = ? WHERE id = ?", (now_ms(), entry_id))
     audit(c, user["id"], "entry_delete", str(entry_id))
     c.commit()
+    mirror.schedule()
     return {"ok": True}
 
 
@@ -356,6 +372,7 @@ def restore_entry(entry_id: int, c: sqlite3.Connection = Depends(get_conn),
     c.execute("UPDATE entries SET deleted_at = NULL WHERE id = ?", (entry_id,))
     audit(c, user["id"], "entry_restore", str(entry_id))
     c.commit()
+    mirror.schedule()
     return {"ok": True}
 
 
@@ -408,6 +425,7 @@ def create_user(body: UserIn, c: sqlite3.Connection = Depends(get_conn),
     )
     audit(c, admin["id"], "user_create", username)
     c.commit()
+    mirror.schedule()
     return {"id": cur.lastrowid, "username": username}
 
 
@@ -428,6 +446,7 @@ def patch_user(user_id: int, body: UserPatch, c: sqlite3.Connection = Depends(ge
         c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
     audit(c, admin["id"], "user_patch", row["username"])
     c.commit()
+    mirror.schedule()
     return {"ok": True}
 
 
@@ -444,6 +463,7 @@ def set_password(user_id: int, body: PasswordIn, c: sqlite3.Connection = Depends
     c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
     audit(c, user["id"], "password_set", str(user_id))
     c.commit()
+    mirror.schedule()
     return {"ok": True}
 
 
@@ -463,6 +483,7 @@ def create_truck(body: TruckIn, c: sqlite3.Connection = Depends(get_conn),
     )
     audit(c, admin["id"], "truck_create", number)
     c.commit()
+    mirror.schedule()
     return {"id": cur.lastrowid}
 
 
@@ -475,4 +496,5 @@ def patch_truck(truck_id: int, body: TruckIn, c: sqlite3.Connection = Depends(ge
     )
     audit(c, admin["id"], "truck_patch", str(truck_id))
     c.commit()
+    mirror.schedule()
     return {"ok": True}
