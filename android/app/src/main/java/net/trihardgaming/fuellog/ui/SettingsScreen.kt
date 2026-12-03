@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.trihardgaming.fuellog.data.Cloud
 import net.trihardgaming.fuellog.data.FileExport
 import net.trihardgaming.fuellog.data.NasSync
 import net.trihardgaming.fuellog.data.RepoCsv
@@ -49,6 +50,13 @@ fun SettingsScreen(db: SQLiteDatabase, version: Int, onChanged: () -> Unit) {
 
     var cfg by remember { mutableStateOf(NasSync.load(ctx)) }
     var status by remember { mutableStateOf(NasSync.lastStatus(ctx)) }
+    var cloud by remember { mutableStateOf(Cloud.load(ctx)) }
+    var cloudStatus by remember { mutableStateOf(Cloud.lastStatus(ctx)) }
+    var cServer by remember { mutableStateOf(Cloud.load(ctx).server) }
+    var cUser by remember { mutableStateOf("") }
+    var cPass by remember { mutableStateOf("") }
+    var cloudMsg by remember { mutableStateOf<String?>(null) }
+    var cloudBusy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var trucks by remember { mutableStateOf<List<Truck>>(emptyList()) }
     var counts by remember { mutableStateOf(0 to 0) }
@@ -70,7 +78,94 @@ fun SettingsScreen(db: SQLiteDatabase, version: Int, onChanged: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        ScreenHeader("Settings", "Data lives on this phone and mirrors to the NAS")
+        ScreenHeader("Settings", "One shared log on the server, mirrored to this phone")
+
+        // ---------------------------------------------------------- server
+        SurfaceCard {
+            Text("SERVER", color = Amber, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (cloud.loggedIn) "Signed in as ${cloud.user ?: "?"}" else "Not signed in — the log will only live on this phone",
+                color = if (cloud.loggedIn) Teal else TextDim,
+                fontSize = 13.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = cServer,
+                onValueChange = { cServer = it },
+                label = { Text("Server") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (!cloud.loggedIn) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = cUser,
+                        onValueChange = { cUser = it },
+                        label = { Text("Username") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = cPass,
+                        onValueChange = { cPass = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!cloud.loggedIn) {
+                    Button(enabled = !cloudBusy && cUser.isNotBlank() && cPass.isNotBlank(), onClick = {
+                        scope.launch {
+                            cloudBusy = true
+                            cloudMsg = null
+                            try {
+                                val who = withContext(Dispatchers.IO) { Cloud.login(ctx, cServer, cUser, cPass) }
+                                cloud = Cloud.load(ctx)
+                                withContext(Dispatchers.IO) { Cloud.sync(ctx, db) }
+                                cloudStatus = Cloud.lastStatus(ctx)
+                                cloudMsg = "Signed in as $who"
+                                cPass = ""
+                                onChanged()
+                            } catch (e: Exception) {
+                                cloudMsg = e.message ?: "Sign-in failed"
+                            }
+                            cloudBusy = false
+                        }
+                    }) { Text("Sign in") }
+                } else {
+                    OutlinedButton(onClick = {
+                        Cloud.logout(ctx)
+                        cloud = Cloud.load(ctx)
+                        cloudStatus = Cloud.lastStatus(ctx)
+                        cloudMsg = null
+                        onChanged()
+                    }) { Text("Sign out") }
+                    OutlinedButton(enabled = !cloudBusy, onClick = {
+                        scope.launch {
+                            cloudBusy = true
+                            cloudMsg = withContext(Dispatchers.IO) { Cloud.sync(ctx, db) }
+                            cloudStatus = Cloud.lastStatus(ctx)
+                            cloudBusy = false
+                            onChanged()
+                        }
+                    }) { Text(if (cloudBusy) "Syncing…" else "Sync now") }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Last: $cloudStatus", color = TextDim, fontSize = 12.sp)
+            cloudMsg?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, color = if (it.startsWith("Signed in")) Teal else Danger, fontSize = 12.sp)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         // ------------------------------------------------------------- NAS
         SurfaceCard {

@@ -23,7 +23,10 @@ data class Entry(
     val createdAt: Long,
     val updatedAt: Long?,
     val edited: Boolean,
-    val deletedAt: Long?
+    val deletedAt: Long?,
+    val clientUuid: String? = null,
+    val userName: String? = null,
+    val synced: Boolean = false
 )
 
 /**

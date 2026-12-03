@@ -29,6 +29,8 @@ class FuelDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) 
             """
             CREATE TABLE entries (
                 id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                client_uuid    TEXT,
+                user_name      TEXT,
                 truck_id       INTEGER NOT NULL REFERENCES trucks(id),
                 truck_number   TEXT    NOT NULL,
                 gallons_milli  INTEGER NOT NULL,
@@ -40,7 +42,8 @@ class FuelDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) 
                 created_at     INTEGER NOT NULL,
                 updated_at     INTEGER,
                 edited         INTEGER NOT NULL DEFAULT 0,
-                deleted_at     INTEGER
+                deleted_at     INTEGER,
+                synced         INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -51,7 +54,11 @@ class FuelDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) 
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // v1 is the first shipped schema; migrations live here as the app grows.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE entries ADD COLUMN client_uuid TEXT")
+            db.execSQL("ALTER TABLE entries ADD COLUMN user_name TEXT")
+            db.execSQL("ALTER TABLE entries ADD COLUMN synced INTEGER NOT NULL DEFAULT 1")
+        }
     }
 
     override fun onConfigure(db: SQLiteDatabase) {
@@ -61,7 +68,7 @@ class FuelDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) 
 
     companion object {
         const val NAME = "fuel.db"
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }
 
@@ -91,7 +98,10 @@ internal fun entryFrom(c: Cursor): Entry = Entry(
     createdAt = c.lng(9),
     updatedAt = if (c.isNull(10)) null else c.lng(10),
     edited = c.bool(11),
-    deletedAt = if (c.isNull(12)) null else c.lng(12)
+    deletedAt = if (c.isNull(12)) null else c.lng(12),
+    clientUuid = c.str(13),
+    userName = c.str(14),
+    synced = c.bool(15)
 )
 
 internal fun ContentValues.putNullable(key: String, value: Long?) {

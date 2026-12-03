@@ -70,3 +70,62 @@ Unit tests (MPG / partials / odometer-reset math): `gradle testDebugUnitTest` �
 **Not yet verified:** the SMB upload from the phone itself (needs your NAS password typed into
 Settings), and real-device use on the V60/Fold. If **Test** fails, the message says why — most
 likely a wrong password or a firewall on the NAS side.
+
+---
+
+# v0.2 — shared log for 5 people
+
+The phone is no longer the database. Five phones, one dataset: the app talks to a small server
+on PC1 over HTTPS through the existing Cloudflare tunnel.
+
+```
+phone app ──HTTPS──▶ fuel.trihardgaming.com ──tunnel──▶ 127.0.0.1:9120 (FastAPI) ──▶ fuel.db
+   │                                                                                 │
+   └── local SQLite copy (works with no signal, pushes when it can) ◀────────────────┘
+```
+
+- **Server**: `server/` — FastAPI + SQLite, stdlib scrypt password hashing, bearer sessions
+  (30-day sliding), login throttling (5 tries / 15 min), every entry carries a `client_uuid` so
+  an offline retry can never double-log a fill.
+- **Accounts**: per person, made by the admin. Drivers see everyone's fills (it is one fleet log)
+  but can only edit or delete their own.
+- **Offline**: a fill is written to the phone first, then pushed. No signal at the pump just
+  means it lands on the server a few minutes later.
+
+## Accounts
+
+```bash
+cd D:\AISHIT\hermesworkspace\projects\fuel-log\server
+.venv\Scripts\python.exe -m app.manage list
+.venv\Scripts\python.exe -m app.manage create-user -u mike -d "Mike Smith" --role driver
+.venv\Scripts\python.exe -m app.manage reset-password -u mike
+```
+
+Existing: **derek** (admin) and **tester** (driver). Temporary passwords are in
+`server/FIRST-LOGINS.txt` — change both before handing anything out.
+
+## Server operations
+
+- Runs from a Startup shortcut: `FuelLog.lnk` → `C:\Users\Derek\bin\fuel-log.vbs` →
+  `fuel-log.cmd` (self-restarting loop, same shape as the cloudflared launcher).
+- Log: `C:\Users\Derek\AppData\Local\hermes\logs\fuel-log.log`
+- Health: `https://fuel.trihardgaming.com/api/health` · local `http://127.0.0.1:9120/api/health`
+- Bind is **loopback only**; the tunnel is the only way in. TLS terminates at Cloudflare.
+- Cloudflare: ingress rule in `~/.cloudflared/config.yml` + CNAME `fuel` → tunnel `aishit`.
+- Restart: kill the `cmd.exe` running `fuel-log.cmd` — the loop brings it back in 5 s.
+- Database: `server/data/fuel.db` (back it up; the phone also keeps its own copy).
+
+## Verified for v0.2
+
+- 9/9 server tests (`pytest`): login, throttling, idempotent entries, confirm-required on a
+  lower odometer, report math, CSV, admin-only user management, weak-password rejection.
+- Live through Cloudflare: login → create fill → sync → report, from outside the LAN.
+- On the NVIDIA Shield (Android 11): signed in through the public URL, pulled existing fills,
+  logged a new fill, saw "Saved 770 mi · 5.05 MPG", and the server recorded it as a third fill
+  attributed to Derek Thomas.
+
+**Caveats:** the three fills currently in the database are test rows (truck 117). Delete them in
+History when you start logging for real. Cloudflare's bot rules reject some scripted clients —
+the app sends its own User-Agent; `python-urllib` gets a 1010 block, which is expected and
+harmless.
+

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import net.trihardgaming.fuellog.data.Cloud
 import net.trihardgaming.fuellog.data.FuelDb
 import net.trihardgaming.fuellog.data.NasSync
 import net.trihardgaming.fuellog.ui.Bg
@@ -61,10 +62,17 @@ fun FuelLogApp() {
 
     var tab by rememberSaveable { mutableStateOf(0) }
     var version by remember { mutableStateOf(0) }
+    var tick by remember { mutableStateOf(0) }
+    val dataKey = version + tick
 
-    // Mirror to the NAS once per launch, on whatever network we happen to be on.
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { NasSync.syncQuietly(ctx, db) }
+    // Any local change (and app launch) triggers a push+pull; on success the data key moves
+    // so every screen reloads from the refreshed local mirror.
+    LaunchedEffect(version) {
+        withContext(Dispatchers.IO) {
+            Cloud.syncQuietly(ctx, db)
+            NasSync.syncQuietly(ctx, db)
+        }
+        tick += 1
     }
 
     val tabs = listOf(
@@ -93,11 +101,11 @@ fun FuelLogApp() {
         Box(Modifier.fillMaxSize().padding(pad)) {
             val bump = { version += 1 }
             when (tab) {
-                0 -> LogScreen(db = db, version = version, onChanged = bump)
-                1 -> HistoryScreen(db = db, version = version, onChanged = bump)
-                2 -> DashboardScreen(db = db, version = version)
-                3 -> ReportsScreen(db = db, version = version)
-                else -> SettingsScreen(db = db, version = version, onChanged = bump)
+                0 -> LogScreen(db = db, version = dataKey, onChanged = bump)
+                1 -> HistoryScreen(db = db, version = dataKey, onChanged = bump)
+                2 -> DashboardScreen(db = db, version = dataKey)
+                3 -> ReportsScreen(db = db, version = dataKey)
+                else -> SettingsScreen(db = db, version = dataKey, onChanged = bump)
             }
         }
     }

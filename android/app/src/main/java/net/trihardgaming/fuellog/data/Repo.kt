@@ -29,7 +29,7 @@ object Repo {
 
     private const val ENTRY_COLS =
         "id, truck_id, truck_number, gallons_milli, mileage, is_full, odometer_reset, note, " +
-            "logged_at, created_at, updated_at, edited, deleted_at"
+            "logged_at, created_at, updated_at, edited, deleted_at, client_uuid, user_name, synced"
 
     private const val TRUCK_COLS = "id, number, label, is_active, sort_order"
 
@@ -253,6 +253,8 @@ object Repo {
             put("created_at", now)
             put("updated_at", now)
             put("edited", 0)
+            put("client_uuid", java.util.UUID.randomUUID().toString())
+            put("synced", 0)          // pending push to the server
         }
         return SaveOutcome.Saved(db.insertOrThrow("entries", null, v))
     }
@@ -285,15 +287,26 @@ object Repo {
             put("logged_at", loggedAt)
             put("updated_at", System.currentTimeMillis())
             put("edited", 1)
+            put("synced", 2)          // pending edit
         }
         db.update("entries", v, "id = ?", arrayOf(id.toString()))
         return SaveOutcome.Saved(id)
     }
 
     fun softDelete(db: SQLiteDatabase, id: Long) {
+        val synced = db.rawQuery("SELECT synced FROM entries WHERE id = ?", arrayOf(id.toString()))
+            .use { c -> if (c.moveToFirst()) c.getInt(0) else 1 }
+        if (synced == 0) {
+            // Never reached the server — no reason to keep a tombstone.
+            db.delete("entries", "id = ?", arrayOf(id.toString()))
+            return
+        }
         db.update(
             "entries",
-            ContentValues().apply { put("deleted_at", System.currentTimeMillis()) },
+            ContentValues().apply {
+                put("deleted_at", System.currentTimeMillis())
+                put("synced", 3)
+            },
             "id = ?",
             arrayOf(id.toString())
         )
