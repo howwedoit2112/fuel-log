@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from . import auth, db, logic
 
-app = FastAPI(title="Fuel Log", version="0.2.0")
+app = FastAPI(title="Fuel Log", version="0.3.0")
 
 
 @app.exception_handler(HTTPException)
