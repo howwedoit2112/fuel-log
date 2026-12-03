@@ -44,7 +44,7 @@ import net.trihardgaming.fuellog.data.Truck
 import net.trihardgaming.fuellog.util.Fmt
 
 @Composable
-fun SettingsScreen(db: SQLiteDatabase, version: Int, onChanged: () -> Unit) {
+fun SettingsScreen(db: SQLiteDatabase, version: Int, onChanged: () -> Unit, onSignedOut: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -144,7 +144,7 @@ fun SettingsScreen(db: SQLiteDatabase, version: Int, onChanged: () -> Unit) {
                         cloud = Cloud.load(ctx)
                         cloudStatus = Cloud.lastStatus(ctx)
                         cloudMsg = null
-                        onChanged()
+                        onSignedOut()
                     }) { Text("Sign out") }
                     OutlinedButton(enabled = !cloudBusy, onClick = {
                         scope.launch {

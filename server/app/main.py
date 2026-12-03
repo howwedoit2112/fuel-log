@@ -1,6 +1,7 @@
 """Fuel Log API — FastAPI + SQLite, meant to sit behind the Cloudflare tunnel."""
 from __future__ import annotations
 
+import hmac
 import sqlite3
 import time
 from typing import Literal, Optional
@@ -69,6 +70,13 @@ def audit(c: sqlite3.Connection, actor: int | None, action: str, target: str | N
 class LoginIn(BaseModel):
     username: str
     password: str
+
+
+class RegisterIn(BaseModel):
+    username: str
+    display_name: str
+    password: str
+    code: str
 
 
 class EntryIn(BaseModel):
@@ -154,6 +162,66 @@ def logout(authorization: Optional[str] = Header(default=None),
     if authorization and authorization.lower().startswith("bearer "):
         auth.revoke_session(c, authorization.split(" ", 1)[1].strip())
     return {"ok": True}
+
+
+@app.post("/api/register")
+def register(body: RegisterIn, request: Request, c: sqlite3.Connection = Depends(get_conn)):
+    """Self-service sign-up, gated by the shared sign-up code so randoms can't join."""
+    ip = request.client.host if request.client else "unknown"
+    bucket = "_register"
+    if auth.throttled(c, bucket, ip):
+        raise HTTPException(429, {"error": {"code": "throttled",
+                                           "message": "Too many tries. Wait 15 minutes."}})
+
+    expected = db.signup_code(c)
+    if not expected or not hmac.compare_digest(body.code.strip(), expected):
+        auth.record_failure(c, bucket, ip)
+        raise HTTPException(403, {"error": {"code": "bad_code",
+                                            "message": "That sign-up code isn't right."}})
+
+    username = body.username.strip().lower()
+    display = body.display_name.strip() or username
+    if len(username) < 3:
+        raise HTTPException(422, {"error": {"code": "bad_username",
+                                            "message": "Username needs at least 3 characters."}})
+    if len(body.password) < 8:
+        raise HTTPException(422, {"error": {"code": "weak_password",
+                                            "message": "Use at least 8 characters."}})
+    if c.execute("SELECT 1 FROM users WHERE lower(username) = ?", (username,)).fetchone():
+        raise HTTPException(409, {"error": {"code": "exists",
+                                            "message": "That username is taken."}})
+
+    pw_hash, salt, n, r, p = auth.hash_password(body.password)
+    cur = c.execute(
+        "INSERT INTO users (username, display_name, role, pw_hash, pw_salt, pw_n, pw_r, pw_p, is_active, created_at) "
+        "VALUES (?,?,'driver',?,?,?,?,?,1,?)",
+        (username, display, pw_hash, salt, n, r, p, now_ms()),
+    )
+    user_id = int(cur.lastrowid or 0)
+    audit(c, user_id, "user_register", username, f"from {ip}")
+    c.commit()
+
+    auth.clear_failures(c, bucket)
+    token = auth.create_session(c, user_id)
+    return {
+        "token": token,
+        "user": {"id": user_id, "username": username, "display_name": display, "role": "driver"},
+    }
+
+
+@app.get("/api/signup-code")
+def get_signup_code(c: sqlite3.Connection = Depends(get_conn),
+                    admin: sqlite3.Row = Depends(require_admin)):
+    return {"code": db.signup_code(c)}
+
+
+@app.post("/api/signup-code/rotate")
+def rotate_signup_code(c: sqlite3.Connection = Depends(get_conn),
+                       admin: sqlite3.Row = Depends(require_admin)):
+    code = db.rotate_signup_code(c)
+    audit(c, admin["id"], "signup_code_rotate", None)
+    c.commit()
+    return {"code": code}
 
 
 @app.get("/api/me")

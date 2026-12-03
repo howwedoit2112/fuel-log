@@ -65,14 +65,38 @@ object Cloud {
         val (code, body) = httpJson("POST", "$base/api/login", null,
             JSONObject().put("username", username.trim()).put("password", password))
         if (code != 200) throw IllegalStateException(errMessage(body, code))
+        return storeSession(ctx, base, body, username)
+    }
+
+    /** Self-service account creation; the server requires the shared sign-up code. */
+    fun register(
+        ctx: Context,
+        server: String,
+        username: String,
+        displayName: String,
+        password: String,
+        code: String
+    ): String {
+        val base = server.trim().trimEnd('/')
+        val (status, body) = httpJson("POST", "$base/api/register", null,
+            JSONObject()
+                .put("username", username.trim())
+                .put("display_name", displayName.trim().ifEmpty { username.trim() })
+                .put("password", password)
+                .put("code", code.trim()))
+        if (status != 200) throw IllegalStateException(errMessage(body, status))
+        return storeSession(ctx, base, body, username)
+    }
+
+    private fun storeSession(ctx: Context, base: String, body: JSONObject, fallbackName: String): String {
         val user = body.getJSONObject("user")
+        val who = user.optString("display_name", fallbackName)
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(K_SERVER, base)
             .putString(K_TOKEN, body.getString("token"))
-            .putString(K_USER, user.optString("display_name", username))
+            .putString(K_USER, who)
             .putString(K_ROLE, user.optString("role", "driver"))
             .apply()
-        val who = user.optString("display_name", username)
         note(ctx, "Signed in as $who", true)
         return who
     }

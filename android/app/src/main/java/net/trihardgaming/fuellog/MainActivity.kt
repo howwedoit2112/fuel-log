@@ -31,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.trihardgaming.fuellog.data.Cloud
 import net.trihardgaming.fuellog.data.FuelDb
+import net.trihardgaming.fuellog.ui.SplashScreen
 import net.trihardgaming.fuellog.data.NasSync
 import net.trihardgaming.fuellog.ui.Bg
 import net.trihardgaming.fuellog.ui.DashboardScreen
@@ -60,6 +61,7 @@ fun FuelLogApp() {
     val helper = remember { FuelDb(ctx) }
     val db = remember { helper.writableDatabase }
 
+    var authed by remember { mutableStateOf(Cloud.load(ctx).loggedIn) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var version by remember { mutableStateOf(0) }
     var tick by remember { mutableStateOf(0) }
@@ -67,12 +69,22 @@ fun FuelLogApp() {
 
     // Any local change (and app launch) triggers a push+pull; on success the data key moves
     // so every screen reloads from the refreshed local mirror.
-    LaunchedEffect(version) {
-        withContext(Dispatchers.IO) {
-            Cloud.syncQuietly(ctx, db)
-            NasSync.syncQuietly(ctx, db)
+    LaunchedEffect(version, authed) {
+        if (authed) {
+            withContext(Dispatchers.IO) {
+                Cloud.syncQuietly(ctx, db)
+                NasSync.syncQuietly(ctx, db)
+            }
+            tick += 1
         }
-        tick += 1
+    }
+
+    if (!authed) {
+        SplashScreen(db = db, onSignedIn = {
+            authed = true
+            version += 1
+        })
+        return
     }
 
     val tabs = listOf(
@@ -105,7 +117,10 @@ fun FuelLogApp() {
                 1 -> HistoryScreen(db = db, version = dataKey, onChanged = bump)
                 2 -> DashboardScreen(db = db, version = dataKey)
                 3 -> ReportsScreen(db = db, version = dataKey)
-                else -> SettingsScreen(db = db, version = dataKey, onChanged = bump)
+                else -> SettingsScreen(db = db, version = dataKey, onChanged = bump, onSignedOut = {
+                    authed = false
+                    version += 1
+                })
             }
         }
     }

@@ -64,6 +64,14 @@ def cmd_list(_args) -> None:
               f"{'active' if r['is_active'] else 'disabled':<9} {r['display_name']}")
 
 
+def cmd_signup_code(args) -> None:
+    c = db.connect()
+    if args.rotate:
+        print(db.rotate_signup_code(c))
+    else:
+        print(db.signup_code(c))
+
+
 def main() -> None:
     db.init_db()
     ap = argparse.ArgumentParser(prog="app.manage", description="Fuel Log account admin")
@@ -83,6 +91,10 @@ def main() -> None:
 
     lst = sub.add_parser("list", help="list accounts")
     lst.set_defaults(func=cmd_list)
+
+    sc = sub.add_parser("signup-code", help="print the sign-up code (--rotate to change it)")
+    sc.add_argument("--rotate", action="store_true")
+    sc.set_defaults(func=cmd_signup_code)
 
     args = ap.parse_args()
     args.func(args)

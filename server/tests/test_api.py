@@ -147,3 +147,48 @@ def test_short_password_rejected():
     r = client.post("/api/users", json={"username": "weak", "display_name": "W", "password": "short"},
                     headers=h)
     assert r.status_code == 422
+
+
+# ------------------------------------------------------------------ registration
+
+def test_register_requires_the_code():
+    r = client.post("/api/register", json={
+        "username": "buddy", "display_name": "Buddy", "password": "password123", "code": "wrong-code",
+    })
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "bad_code"
+
+
+def test_register_creates_a_working_driver_account():
+    h = login()
+    code = client.get("/api/signup-code", headers=h).json()["code"]
+    assert len(code) >= 8
+
+    r = client.post("/api/register", json={
+        "username": "buddy", "display_name": "Buddy Driver",
+        "password": "password123", "code": code,
+    })
+    assert r.status_code == 200, r.text
+    assert r.json()["user"]["role"] == "driver"
+
+    # The returned token works immediately.
+    me = client.get("/api/me", headers={"Authorization": f"Bearer {r.json()['token']}"})
+    assert me.status_code == 200
+    assert me.json()["display_name"] == "Buddy Driver"
+
+    # The same account can sign in afterwards.
+    assert client.post("/api/login", json={"username": "buddy", "password": "password123"}).status_code == 200
+
+
+def test_register_rejects_duplicate_and_weak():
+    h = login()
+    code = client.get("/api/signup-code", headers=h).json()["code"]
+    dup = client.post("/api/register", json={
+        "username": "buddy", "display_name": "Buddy", "password": "password123", "code": code,
+    })
+    assert dup.status_code == 409
+
+    weak = client.post("/api/register", json={
+        "username": "newguy", "display_name": "New", "password": "short", "code": code,
+    })
+    assert weak.status_code == 422

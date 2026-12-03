@@ -129,3 +129,39 @@ History when you start logging for real. Cloudflare's bot rules reject some scri
 the app sends its own User-Agent; `python-urllib` gets a 1010 block, which is expected and
 harmless.
 
+---
+
+# v0.3 — splash screen + self-service accounts
+
+The app now opens on a login screen. Signed-out users see `FUEL LOG`, a server line, and either
+**Sign in** or **Create account**; a successful login or sign-up drops them straight into the Log
+tab with the fleet's data already pulled.
+
+## Creating accounts without the CLI
+
+**Create account** asks for a name, username, password and the shared **sign-up code**:
+
+```
+python -m app.manage signup-code            # print it
+python -m app.manage signup-code --rotate   # replace it (old one stops working)
+```
+
+The current code is also written to `server/FIRST-LOGINS.txt`. Send it to whoever you're
+inviting; they self-register in the app, land as a `driver`, and can log fills immediately.
+The code is required because the hostname is on the public internet — without it anyone could
+create an account. Registration is throttled per IP (5 tries / 15 min) and every attempt is
+audited.
+
+Accounts created via sign-up get `role = driver`: they can log and read the fleet, but cannot
+manage users, rotate the code, or edit someone else's fill. Admin-only actions stay with `derek`.
+
+## Verified for v0.3
+
+- 12/12 server tests, including: wrong sign-up code → 403, duplicate username → 409, short
+  password → 422, and a registration that returns a token which works immediately.
+- On the Android device: splash → **Create account** → typed name/username/password/code →
+  account created on the server as `driver` → app went straight to the Log screen with the
+  existing fleet data. The throwaway account was deleted afterwards.
+- Field-to-field focus now advances on the keyboard's Next key (it did not before).
+
+

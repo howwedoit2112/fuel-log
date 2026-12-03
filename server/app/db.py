@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import sqlite3
 from pathlib import Path
 
@@ -75,6 +76,11 @@ CREATE TABLE IF NOT EXISTS audit_log (
     detail        TEXT,
     ts            INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -95,3 +101,27 @@ def connect() -> sqlite3.Connection:
 def init_db() -> None:
     with connect() as c:
         c.executescript(SCHEMA)
+        seed_signup_code(c)
+
+
+def signup_code(c: sqlite3.Connection) -> str:
+    row = c.execute("SELECT value FROM meta WHERE key = 'signup_code'").fetchone()
+    return row["value"] if row else ""
+
+
+def seed_signup_code(c: sqlite3.Connection) -> str:
+    existing = signup_code(c)
+    if existing:
+        return existing
+    code = secrets.token_urlsafe(9)
+    c.execute("INSERT INTO meta (key, value) VALUES ('signup_code', ?)", (code,))
+    c.commit()
+    return code
+
+
+def rotate_signup_code(c: sqlite3.Connection) -> str:
+    code = secrets.token_urlsafe(9)
+    c.execute("INSERT INTO meta (key, value) VALUES ('signup_code', ?) "
+              "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (code,))
+    c.commit()
+    return code
