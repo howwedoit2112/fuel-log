@@ -49,7 +49,9 @@ unsplit total per truck.
 
 ## Constraints
 
-- ≤24 users, ≤1 write/day each: load is negligible; free tiers are orders of magnitude above it.
+- ≤24 users, ≤1 write/day each: load is negligible; request volume is nowhere near any limit.
+- CPU is the real limit, not requests: Workers Free allows **10 ms CPU/request**, and password
+  hashing alone exceeds it. So the plan choice is a design input, not a footnote (see Billing).
 - Must work when PC1 is asleep or rebooting → **not** hosted on the home rig.
 - Domain: `fuel.trihardgaming.com` (zone already owned and managed in Cloudflare).
 - No email provider may be required anywhere in the flow.
@@ -89,7 +91,7 @@ users(id, username UNIQUE, display_name, role TEXT CHECK(role IN ('admin','drive
 sessions(id, user_id, created_at, expires_at, ip, user_agent)
 trucks(id, number UNIQUE, label, is_active INTEGER, sort_order INTEGER)
 entries(id, user_id, truck_id, truck_number, gallons REAL,
-        logged_at, created_at, updated_at, edited_by, note)
+        logged_at, created_at, updated_at, edited_by, note, deleted_at)
 login_attempts(username, ip, ts)
 audit_log(id, actor_user_id, action, target, detail, ts)
 ```
@@ -98,10 +100,33 @@ audit_log(id, actor_user_id, action, target, detail, ts)
 truck never rewrites history. Trucks are deactivated, never deleted, so report grouping by
 `truck_id` stays clean.
 
+Deletes are **soft** (`deleted_at`): reports and list views exclude them, the 30-second Undo
+clears the flag, and the admin can restore a deleted fill later. Nothing is ever destroyed
+except by the weekly export-and-prune policy, which does not exist.
+
+### Business rules (settled during review)
+
+- **More than one fill per truck per day is allowed** — trucks do get fueled twice, and two
+  drivers can share a truck across shifts. No unique index. Instead: before saving, if that
+  truck already has a fill today, the app shows who logged it, at what time, and how many
+  gallons, and asks the driver to confirm. Prevent silent double-counting without blocking
+  a legitimate second fill.
+- **Backdating is an admin action.** A driver can only save "now" and can only correct an
+  entry from that same day. The admin can create an entry on behalf of any driver with an
+  explicit date/time (phone died, fill happened last night at 23:40), and can change
+  `logged_at` on any entry. Both are written to `audit_log`.
+- Gallons: greater than 0, at most two decimals, sanity ceiling of 500 gal per fill (warning,
+  not a hard block) — a mistyped `1486` should be caught, not silently accepted.
+
 ### Auth
 
-- Username + password. PBKDF2-SHA256, 210,000 iterations, 16-byte random salt, base64-encoded,
-  constant-time comparison on verify.
+- Username + password. **workerd hard-caps PBKDF2 at 100,000 iterations**
+  (`DEFAULT_MAX_PBKDF2_ITERATIONS`), so the originally planned 210k is impossible. Either:
+  argon2id via `hash-wasm` (m = 19 MiB, t = 2, p = 1 — comfortable under the Paid plan's CPU
+  budget), or PBKDF2-SHA256 pinned at the 100,000 cap, which is well under OWASP's 600k and
+  only defensible alongside admin-set long passwords and login throttling. **Open decision:
+  it follows the plan choice (see Billing).** 16-byte random salt in both cases, constant-time
+  comparison.
 - Sessions: opaque 32-byte random token in an `HttpOnly; Secure; SameSite=Lax` cookie,
   30-day expiry, sliding refresh on use, row-backed so logout/deactivation revokes instantly.
 - Throttling: 5 failed logins per username per 15 minutes → 429 with a retry hint; a per-IP
@@ -120,8 +145,9 @@ POST   /api/me/password           {current, next}
 
 GET    /api/entries?from&to&scope=mine|all
 POST   /api/entries               {truck_id, gallons}   → server timestamps
-PATCH  /api/entries/:id           {truck_id?, gallons?, note?}
-DELETE /api/entries/:id
+PATCH  /api/entries/:id           {truck_id?, gallons?, note?, logged_at?}
+DELETE /api/entries/:id           → soft delete; Undo restores
+POST   /api/entries/restore/:id   → admin or the owner, within the undo window any time
 
 GET    /api/reports/summary?from&to&group=truck|driver|day
 GET    /api/reports/export.csv?from&to
@@ -129,6 +155,7 @@ GET    /api/reports/export.csv?from&to
 # admin only
 GET|POST|PATCH  /api/users, POST /api/users/:id/password
 GET|POST|PATCH  /api/trucks
+POST   /api/entries/on-behalf     {user_id, truck_id, gallons, logged_at}
 ```
 
 JSON in and out; errors are `{error:{code,message}}` with correct status codes.
@@ -157,6 +184,16 @@ worker caches the app shell only.
 - Defaults: week = Monday–Sunday of the current week; month = 1st through today. Arbitrary
   ranges allowed.
 - CSV columns: `date, time, truck, driver, gallons, entry_id`, stable ordering.
+
+### Billing decision (this is what blocks the auth module)
+
+| Option | Cost | Auth strength | Catch |
+|---|---|---|---|
+| **Workers Paid** (recommended) | **$5/mo** | argon2id via hash-wasm — a proper KDF | None worth mentioning at this scale; 30 s CPU default and request headroom for years |
+| Workers Free | $0 | PBKDF2-SHA256 at the platform's 100,000 cap — below OWASP's 600k — plus throttling and long admin-set passwords | The hash alone sits at the 10 ms CPU ceiling, so a login can intermittently fail with error 1102 |
+| Free + Cloudflare Access in front | $0 | Strongest door overall | An emailed one-time code before the app's own login; friction at every login, and every driver needs an email address |
+
+Everything else in this document is independent of this choice.
 
 ### Operations
 
