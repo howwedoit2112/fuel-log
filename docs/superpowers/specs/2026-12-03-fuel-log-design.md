@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-03
 **Author:** Hermes (with Derek)
-**Status:** awaiting Derek's approval
+**Status:** SUPERSEDED — see `2026-12-03-fuel-log-design-local.md` (local single-user build with mileage)
 
 ## Intent
 
