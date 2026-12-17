@@ -101,8 +101,8 @@ cd D:\AISHIT\hermesworkspace\projects\fuel-log\server
 .venv\Scripts\python.exe -m app.manage reset-password -u mike
 ```
 
-Existing: **derek** (admin) and **tester** (driver). Temporary passwords are in
-`server/FIRST-LOGINS.txt` — change both before handing anything out.
+Existing: **derek** (admin) and **tester** (driver). Temporary passwords are kept locally in
+`server/FIRST-LOGINS.txt` (gitignored, never committed) — change both before handing anything out.
 
 ## Server operations
 
@@ -113,7 +113,7 @@ Existing: **derek** (admin) and **tester** (driver). Temporary passwords are in
 - Bind is **loopback only**; the tunnel is the only way in. TLS terminates at Cloudflare.
 - Cloudflare: ingress rule in `~/.cloudflared/config.yml` + CNAME `fuel` → tunnel `aishit`.
 - Restart: kill the `cmd.exe` running `fuel-log.cmd` — the loop brings it back in 5 s.
-- Database: `server/data/fuel.db` (back it up; the phone also keeps its own copy).
+- Database: `server/data/fuel.db` (local, gitignored — back it up; the phone also keeps its own copy).
 
 ## Verified for v0.2
 
@@ -146,8 +146,8 @@ python -m app.manage signup-code            # print it
 python -m app.manage signup-code --rotate   # replace it (old one stops working)
 ```
 
-The current code is also written to `server/FIRST-LOGINS.txt`. Send it to whoever you're
-inviting; they self-register in the app, land as a `driver`, and can log fills immediately.
+The current code is also written locally to `server/FIRST-LOGINS.txt` (gitignored). Send it to
+whoever you're inviting; they self-register in the app, land as a `driver`, and can log fills immediately.
 The code is required because the hostname is on the public internet — without it anyone could
 create an account. Registration is throttled per IP (5 tries / 15 min) and every attempt is
 audited.

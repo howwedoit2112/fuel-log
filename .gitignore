@@ -7,8 +7,12 @@ android/build/
 android/app/build/
 android/local.properties
 
+# local state — never published (live DB holds credentials/sessions; logins file holds the sign-up code)
+server/data/*.db
+server/data/*.db-wal
+server/data/*.db-shm
+server/FIRST-LOGINS.txt
+
 # local artefacts
 __pycache__/
 *.pyc
-server/data/*.db-wal
-server/data/*.db-shm
