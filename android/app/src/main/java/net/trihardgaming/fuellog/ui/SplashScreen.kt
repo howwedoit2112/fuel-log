@@ -60,7 +60,6 @@ fun SplashScreen(db: SQLiteDatabase, onSignedIn: () -> Unit) {
     val focus = LocalFocusManager.current
 
     var mode by remember { mutableStateOf(Mode.SIGN_IN) }
-    var server by remember { mutableStateOf(Cloud.load(ctx).server) }
     var username by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -188,9 +187,9 @@ fun SplashScreen(db: SQLiteDatabase, onSignedIn: () -> Unit) {
                             try {
                                 withContext(Dispatchers.IO) {
                                     if (mode == Mode.SIGN_IN) {
-                                        Cloud.login(ctx, server, username, password)
+                                        Cloud.login(ctx, Cloud.SERVER, username, password)
                                     } else {
-                                        Cloud.register(ctx, server, username, displayName, password, code)
+                                        Cloud.register(ctx, Cloud.SERVER, username, displayName, password, code)
                                     }
                                     Cloud.sync(ctx, db)
                                 }
@@ -244,26 +243,17 @@ fun SplashScreen(db: SQLiteDatabase, onSignedIn: () -> Unit) {
 
             Spacer(Modifier.height(16.dp))
 
-            // Server is editable but tucked away — most people never touch it.
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Server", color = TextDim, fontSize = 11.sp)
-                Spacer(Modifier.width(8.dp))
-                OutlinedTextField(
-                    value = server,
-                    onValueChange = { server = it },
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
-                    modifier = Modifier.fillMaxWidth(0.8f)
-                )
-            }
+            Text(
+                Cloud.SERVER,
+                color = TextDim,
+                fontSize = 11.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Spacer(Modifier.height(18.dp))
             Text(
-                "Fuel Log 0.3 · data stays on the home server",
+                "Fuel Log 0.4.1 · data stays on the home server",
                 color = TextDim,
                 fontSize = 10.sp
             )

@@ -59,8 +59,9 @@ def compute(ordered: list[sqlite3.Row]) -> dict[int, dict]:
 
 
 def _series(c: sqlite3.Connection, truck_id: int) -> list[sqlite3.Row]:
+    # mileage > 0: a tank-only fill (no odometer) never participates in miles/MPG maths.
     return c.execute(
-        ENTRY_SQL + "WHERE e.truck_id = ? AND e.deleted_at IS NULL "
+        ENTRY_SQL + "WHERE e.truck_id = ? AND e.deleted_at IS NULL AND e.mileage > 0 "
                     "ORDER BY e.mileage ASC, e.logged_at ASC, e.id ASC",
         (truck_id,),
     ).fetchall()
@@ -164,7 +165,7 @@ def csv_export(c: sqlite3.Connection, from_ms: int, to_ms: int) -> str:
             v["truck_number"],
             v["user_name"],
             f"{v['gallons_milli'] / 1000.0:.3f}",
-            v["mileage"],
+            v["mileage"] if v["mileage"] else "",
             v["interval_miles"] if v["interval_miles"] is not None else "",
             f"{v['mpg']:.3f}" if v["mpg"] else "",
             "yes" if v["is_full"] else "no",

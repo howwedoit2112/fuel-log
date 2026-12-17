@@ -195,5 +195,62 @@ one phone shows up on everyone's, and only an admin account gets the Add/Edit co
 13:48:11`, files rewritten on the share); app sign-in, sync and Settings render clean with no
 NAS error; 12/12 server tests still green with mirroring disabled under test.
 
+---
+
+# v0.4.1 — the sync stopped eating the phone's data
+
+Three faults, all hit for real on 2026-12-06:
+
+1. **The first sync after installing a server build deleted everything already on the phone.**
+   `pull()` ran `DELETE FROM trucks` / `DELETE FROM entries` and then re-inserted only what the
+   server had. Upgrading from the local-only 0.1 build marked the old fills `synced = 1` (so they
+   were never pushed) and then the pull wiped them — a locally added truck and its fills were
+   replaced with whatever the server held. `pull()` is now a merge: trucks are updated in place
+   (update-then-insert, never `REPLACE` — that is a delete+insert and trips the
+   `entries.truck_id` foreign key), server entries are upserted, and rows matched by
+   `client_uuid` are reconciled instead of duplicated. Nothing local is deleted any more.
+
+2. **The login screen had an editable Server field.** A LAN address typed there
+   (`http://192.168.50.18:9120`) was saved on the next successful sign-in and used forever
+   after — fine at home, dead on cellular, and it reads as "it isn't going through Cloudflare".
+   The field is gone; `Cloud.SERVER` is a constant (`https://fuel.trihardgaming.com`) and
+   `Cloud.load()` ignores any stored value.
+
+3. **The cached role never refreshed.** `Settings` shows Add/Edit only when the cached role is
+   `admin`, and that role was written once at sign-in. Promote somebody on the server and their
+   phone still thinks it is a driver. `GET /api/sync` now returns a `me` block and the app
+   refreshes stored display name + role from it on every sync.
+
+Server is `0.4.1`; APK `dist/FuelLog-0.4.1.apk`. 12/12 server tests green (including the new
+`me` assertion), 4/4 mileage unit tests green.
+
+---
+
+# v0.5.0 — tank-only fills (gallons, no odometer)
+
+The shop-tank sheets from KMT Diesel Tank carry Date / Gallons / Unit # and nothing else. There
+is no odometer to enter, and every fill used to require one, so those rows had no way in.
+
+**`mileage = 0` now means "odometer not recorded"** — the column stays `INTEGER NOT NULL` in both
+databases, so there is no migration; 0 is simply never a real reading. A tank-only row:
+
+- records gallons and appears in every gallon total,
+- is excluded from the per-truck mileage series (`WHERE mileage > 0`), so it can never produce a
+  negative delta, a bogus MPG, or an odometer-reset segment,
+- shows as `no odometer` in History and exports with a blank mileage column.
+
+App: Log has a **No odometer** switch that disables the odometer field and saves 0; the History
+editor accepts a blank odometer when you fix a row.
+
+Import tool: `server/import_tank_csv.py` — takes the review CSV, creates any missing trucks,
+posts each row with `logged_at` at **noon local** (the sheet has no time of day) and a
+`client_uuid` derived from date + unit + gallons, so re-running it cannot double-log.
+`--dry-run` prints exactly what it would do. Blank gallons or an impossible date are skipped and
+listed, never guessed.
+
+Server `0.5.0`, APK `dist/FuelLog-0.5.0.apk`. 13/13 server tests green, 4/4 mileage unit tests
+green.
+
+
 
 

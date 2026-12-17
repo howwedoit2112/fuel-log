@@ -74,6 +74,7 @@ fun LogScreen(
 
     var gallons by rememberSaveable { mutableStateOf("") }
     var mileage by rememberSaveable { mutableStateOf("") }
+    var noOdo by rememberSaveable { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
     var isFull by rememberSaveable { mutableStateOf(true) }
     var expanded by remember { mutableStateOf(false) }
@@ -111,13 +112,13 @@ fun LogScreen(
         val errs = ArrayList<String>()
         if (selectedId <= 0) errs += "Pick a truck."
         if (g == null || g <= 0) errs += "Enter the gallons pumped."
-        if (m == null) errs += "Enter the odometer reading."
+        if (m == null && !noOdo) errs += "Enter the odometer reading (or tick \"No odometer\")."
         if (errs.isNotEmpty()) {
             errors = errs
             return@save
         }
         val gv = g!!
-        val mv = m!!
+        val mv = if (noOdo) 0 else m!!
         scope.launch {
             busy = true
             val outcome = withContext(Dispatchers.IO) {
@@ -234,9 +235,23 @@ fun LogScreen(
                     onValueChange = { mileage = it },
                     label = { Text("Odometer") },
                     singleLine = true,
+                    enabled = !noOdo,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f)
                 )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = noOdo, onCheckedChange = { on -> noOdo = on; if (on) mileage = "" })
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("No odometer", color = TextMain, fontSize = 14.sp)
+                    Text(
+                        "Shop-tank fill — gallons only, no miles or MPG for this row",
+                        color = TextDim,
+                        fontSize = 11.sp
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(

@@ -6,3 +6,9 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+
+# local artefacts
+__pycache__/
+*.pyc
+server/data/*.db-wal
+server/data/*.db-shm

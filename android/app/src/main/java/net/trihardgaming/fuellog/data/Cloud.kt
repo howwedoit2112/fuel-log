@@ -24,7 +24,15 @@ object Cloud {
     private const val K_LAST = "last_status"
     private const val K_LAST_OK = "last_ok"
 
-    private const val UA = "FuelLog/0.2 (Android)"
+    private const val UA = "FuelLog/0.4 (Android)"
+
+    /**
+     * The one address the app ever talks to. Cloudflare terminates TLS and the tunnel
+     * forwards to the server on the LAN, so a stored LAN URL (http://192.168.x.x:9120)
+     * only works at home and silently strands the phone everywhere else. The hostname is
+     * a constant now — there is no field left to get it wrong.
+     */
+    const val SERVER = "https://fuel.trihardgaming.com"
 
     data class Cfg(val server: String, val token: String?, val user: String?, val role: String?) {
         val loggedIn: Boolean get() = !token.isNullOrBlank()
@@ -32,17 +40,7 @@ object Cloud {
 
     fun load(ctx: Context): Cfg {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return Cfg(
-            p.getString(K_SERVER, "https://fuel.trihardgaming.com") ?: "https://fuel.trihardgaming.com",
-            p.getString(K_TOKEN, null),
-            p.getString(K_USER, null),
-            p.getString(K_ROLE, null)
-        )
-    }
-
-    fun saveServer(ctx: Context, server: String) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(K_SERVER, server.trim().trimEnd('/')).apply()
+        return Cfg(SERVER, p.getString(K_TOKEN, null), p.getString(K_USER, null), p.getString(K_ROLE, null))
     }
 
     fun lastStatus(ctx: Context): String =
@@ -234,6 +232,15 @@ object Cloud {
         return pushed
     }
 
+    /**
+     * Merge the server's state into the local copy.
+     *
+     * This used to `DELETE FROM trucks/entries` first, so the first sync after installing a
+     * server build silently replaced whatever was already on the phone — a locally added
+     * truck, fills logged before the server existed — with the server's contents. Nothing is
+     * deleted here any more: server rows are upserted in place and a local row that never
+     * reached the server stays until the outbox pushes it.
+     */
     private fun pull(ctx: Context, db: SQLiteDatabase, cfg: Cfg): Int {
         val (code, body) = httpJson("GET", "${cfg.server}/api/sync", cfg.token, null)
         if (code != 200) throw IllegalStateException(errMessage(body, code))
@@ -243,25 +250,36 @@ object Cloud {
 
         db.beginTransaction()
         try {
-            db.delete("entries", null, null)
-            db.delete("trucks", null, null)
-
             for (i in 0 until trucks.length()) {
                 val t = trucks.getJSONObject(i)
-                db.insertOrThrow("trucks", null, android.content.ContentValues().apply {
-                    put("id", t.getLong("id"))
+                val id = t.getLong("id")
+                val row = android.content.ContentValues().apply {
+                    put("id", id)
                     put("number", t.getString("number"))
                     put("label", if (t.isNull("label")) null else t.getString("label"))
                     put("is_active", if (t.optBoolean("is_active", true)) 1 else 0)
                     put("sort_order", t.optInt("sort_order", 0))
-                })
+                }
+                // UPDATE-then-INSERT rather than REPLACE: a REPLACE is a delete+insert, and the
+                // entries table references trucks(id), so replacing a truck with fills on it
+                // trips the foreign key.
+                if (db.update("trucks", row, "id = ?", arrayOf(id.toString())) == 0) {
+                    db.insertWithOnConflict("trucks", null, row, SQLiteDatabase.CONFLICT_IGNORE)
+                }
             }
 
             for (i in 0 until entries.length()) {
                 val e = entries.getJSONObject(i)
-                db.insertOrThrow("entries", null, android.content.ContentValues().apply {
-                    put("id", e.getLong("id"))
-                    put("client_uuid", if (e.isNull("client_uuid")) null else e.getString("client_uuid"))
+                val id = e.getLong("id")
+                val uuid = if (e.isNull("client_uuid")) null else e.getString("client_uuid")
+                // A fill pushed from this phone keeps a local row id that differs from the
+                // server's, so match on client_uuid too — otherwise the merge duplicates it.
+                if (uuid != null) {
+                    db.delete("entries", "client_uuid = ? AND id <> ?", arrayOf(uuid, id.toString()))
+                }
+                db.insertWithOnConflict("entries", null, android.content.ContentValues().apply {
+                    put("id", id)
+                    put("client_uuid", uuid)
                     put("user_name", if (e.isNull("user_name")) null else e.getString("user_name"))
                     put("truck_id", e.getLong("truck_id"))
                     put("truck_number", e.getString("truck_number"))
@@ -276,11 +294,20 @@ object Cloud {
                     put("edited", if (e.optBoolean("edited", false)) 1 else 0)
                     put("deleted_at", if (e.isNull("deleted_at")) null else e.getLong("deleted_at"))
                     put("synced", 1)
-                })
+                }, SQLiteDatabase.CONFLICT_REPLACE)
             }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+        }
+
+        // Refresh the cached identity, so a change made on the server (promoted to admin,
+        // renamed) lands on the next sync instead of only at the next sign-in.
+        body.optJSONObject("me")?.let { me ->
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(K_USER, me.optString("display_name", cfg.user ?: ""))
+                .putString(K_ROLE, me.optString("role", cfg.role ?: "driver"))
+                .apply()
         }
         return entries.length()
     }

@@ -111,12 +111,12 @@ object Repo {
             if (c.moveToFirst()) entryFrom(c) else null
         }
 
-    /** Ordered by odometer, which is what the MPG math follows. */
+    /** Ordered by odometer, which is what the MPG math follows. Tank-only rows (mileage 0) are skipped. */
     private fun seriesForTruck(db: SQLiteDatabase, truckId: Long): List<Entry> {
         val out = ArrayList<Entry>()
         db.rawQuery(
             "SELECT $ENTRY_COLS FROM entries WHERE truck_id = ? AND deleted_at IS NULL " +
-                "ORDER BY mileage ASC, logged_at ASC, id ASC",
+                "AND mileage > 0 ORDER BY mileage ASC, logged_at ASC, id ASC",
             arrayOf(truckId.toString())
         ).use { c -> while (c.moveToNext()) out += entryFrom(c) }
         return out
@@ -180,7 +180,7 @@ object Repo {
 
     fun lastMileage(db: SQLiteDatabase, truckId: Long): Int? =
         db.rawQuery(
-            "SELECT MAX(mileage) FROM entries WHERE truck_id = ? AND deleted_at IS NULL",
+            "SELECT MAX(mileage) FROM entries WHERE truck_id = ? AND deleted_at IS NULL AND mileage > 0",
             arrayOf(truckId.toString())
         ).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getInt(0) else null }
 
@@ -199,7 +199,9 @@ object Repo {
         confirm: Boolean = false
     ): SaveOutcome {
         if (gallonsMilli <= 0) return SaveOutcome.Invalid("Gallons must be greater than zero.")
-        if (mileage <= 0) return SaveOutcome.Invalid("Mileage must be greater than zero.")
+        if (mileage < 0) return SaveOutcome.Invalid("Mileage can't be negative.")
+        // mileage 0 = no odometer on this fill (shop-tank sheet). Gallons only, no miles/MPG.
+        val tankOnly = mileage == 0
         val truck = truck(db, truckId) ?: return SaveOutcome.Invalid("Pick a truck first.")
 
         // Double-tap guard: identical fill moments ago returns the existing row.
@@ -212,7 +214,7 @@ object Repo {
         }
 
         val reasons = ArrayList<String>()
-        val last = lastMileage(db, truckId)
+        val last = if (tankOnly) null else lastMileage(db, truckId)
         if (last != null) {
             if (mileage <= last) {
                 reasons += "Odometer reads ${fmtInt(mileage)}, but this truck's last fill was at ${fmtInt(last)}. " +
@@ -247,7 +249,7 @@ object Repo {
             put("gallons_milli", gallonsMilli)
             put("mileage", mileage)
             put("is_full", if (isFull) 1 else 0)
-            put("odometer_reset", if (last != null && mileage <= last) 1 else 0)
+            put("odometer_reset", if (!tankOnly && last != null && mileage <= last) 1 else 0)
             putNullable("note", note?.trim()?.ifEmpty { null })
             put("logged_at", loggedAt)
             put("created_at", now)
@@ -270,10 +272,10 @@ object Repo {
         loggedAt: Long
     ): SaveOutcome {
         if (gallonsMilli <= 0) return SaveOutcome.Invalid("Gallons must be greater than zero.")
-        if (mileage <= 0) return SaveOutcome.Invalid("Mileage must be greater than zero.")
+        if (mileage < 0) return SaveOutcome.Invalid("Mileage can't be negative.")
         val truck = truck(db, truckId) ?: return SaveOutcome.Invalid("Pick a truck first.")
         val prevMax = db.rawQuery(
-            "SELECT MAX(mileage) FROM entries WHERE truck_id = ? AND deleted_at IS NULL AND id <> ?",
+            "SELECT MAX(mileage) FROM entries WHERE truck_id = ? AND deleted_at IS NULL AND id <> ? AND mileage > 0",
             arrayOf(truckId.toString(), id.toString())
         ).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getInt(0) else null }
         val v = ContentValues().apply {
@@ -282,7 +284,7 @@ object Repo {
             put("gallons_milli", gallonsMilli)
             put("mileage", mileage)
             put("is_full", if (isFull) 1 else 0)
-            put("odometer_reset", if (prevMax != null && mileage <= prevMax) 1 else 0)
+            put("odometer_reset", if (mileage > 0 && prevMax != null && mileage <= prevMax) 1 else 0)
             putNullable("note", note?.trim()?.ifEmpty { null })
             put("logged_at", loggedAt)
             put("updated_at", System.currentTimeMillis())

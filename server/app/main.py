@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from . import auth, db, logic
 from .nas import mirror
 
-app = FastAPI(title="Fuel Log", version="0.3.0")
+app = FastAPI(title="Fuel Log", version="0.5.0")
 
 
 @app.exception_handler(HTTPException)
@@ -83,7 +83,8 @@ class RegisterIn(BaseModel):
 class EntryIn(BaseModel):
     truck_id: int
     gallons_milli: int = Field(gt=0)
-    mileage: int = Field(gt=0)
+    # 0 = odometer not recorded (fill taken from a shop-tank sheet). Miles/MPG maths skips it.
+    mileage: int = Field(ge=0)
     is_full: bool = True
     note: Optional[str] = None
     logged_at: Optional[int] = None
@@ -255,7 +256,14 @@ def sync(c: sqlite3.Connection = Depends(get_conn), user: sqlite3.Row = Depends(
         "SELECT id, username, display_name, role, is_active FROM users ORDER BY display_name"
     ).fetchall()]
     entries = logic.entry_views(c, include_deleted=True)
-    return {"server_time": now_ms(), "trucks": trucks, "users": users, "entries": entries}
+    return {
+        "server_time": now_ms(),
+        "me": {"id": user["id"], "username": user["username"],
+               "display_name": user["display_name"], "role": user["role"]},
+        "trucks": trucks,
+        "users": users,
+        "entries": entries,
+    }
 
 
 # --------------------------------------------------------------------- entries
@@ -265,8 +273,12 @@ def _validate(c: sqlite3.Connection, truck_id: int, mileage: int, gallons_milli:
     truck = c.execute("SELECT id, number FROM trucks WHERE id = ?", (truck_id,)).fetchone()
     if truck is None:
         raise HTTPException(422, {"error": {"code": "bad_truck", "message": "Unknown truck."}})
+    if mileage <= 0:
+        # Tank-only fill: gallons recorded from a shop-tank sheet, no odometer to compare.
+        return reasons
     last = c.execute(
-        "SELECT MAX(mileage) AS m FROM entries WHERE truck_id = ? AND deleted_at IS NULL", (truck_id,)
+        "SELECT MAX(mileage) AS m FROM entries WHERE truck_id = ? AND deleted_at IS NULL "
+        "AND mileage > 0", (truck_id,)
     ).fetchone()["m"]
     if last is not None:
         if mileage <= last:
@@ -295,7 +307,7 @@ def create_entry(body: EntryIn, c: sqlite3.Connection = Depends(get_conn),
     last = c.execute(
         "SELECT MAX(mileage) AS m FROM entries WHERE truck_id = ? AND deleted_at IS NULL", (body.truck_id,)
     ).fetchone()["m"]
-    reset = 1 if (last is not None and body.mileage <= last) else 0
+    reset = 1 if (last is not None and 0 < body.mileage <= last) else 0
     ts = now_ms()
     cur = c.execute(
         "INSERT INTO entries (client_uuid, user_id, truck_id, truck_number, gallons_milli, mileage, "

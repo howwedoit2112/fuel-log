@@ -117,7 +117,7 @@ fun HistoryScreen(db: SQLiteDatabase, version: Int, onChanged: () -> Unit) {
                                     fontSize = 15.sp
                                 )
                                 Text(
-                                    "${Fmt.miles(e.mileage)} mi" +
+                                    (if (e.mileage > 0) "${Fmt.miles(e.mileage)} mi" else "no odometer") +
                                         (v.computed.deltaMiles?.let { "  ·  +${Fmt.miles(it)} mi" } ?: "") +
                                         (v.computed.mpg?.let { "  ·  ${Fmt.mpg(it)} MPG" } ?: "") +
                                         (if (!e.isFull) "  ·  partial" else ""),
@@ -192,7 +192,7 @@ private fun EditEntryDialog(
     val e = initial.entry
 
     var gallons by remember { mutableStateOf(Fmt.gal3(e.gallonsMilli).trimEnd('0').trimEnd('.')) }
-    var mileage by remember { mutableStateOf(e.mileage.toString()) }
+    var mileage by remember { mutableStateOf(if (e.mileage > 0) e.mileage.toString() else "") }
     var note by remember { mutableStateOf(e.note ?: "") }
     var isFull by remember { mutableStateOf(e.isFull) }
     var truckId by remember { mutableStateOf(e.truckId) }
@@ -239,11 +239,11 @@ private fun EditEntryDialog(
         confirmButton = {
             TextButton(onClick = {
                 val g = Fmt.parseGallonsMilli(gallons)
-                val m = Fmt.parseMileage(mileage)
-                if (g == null || m == null) {
-                    error = "Enter gallons and odometer."
+                if (g == null) {
+                    error = "Enter gallons."
                     return@TextButton
                 }
+                val m = Fmt.parseMileage(mileage) ?: 0   // blank odometer = tank-only fill
                 scope.launch {
                     val outcome = withContext(Dispatchers.IO) {
                         Repo.updateEntry(db, e.id, truckId, g, m, isFull, note, e.loggedAt)

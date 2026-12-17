@@ -1,0 +1,95 @@
+row,page,date_written,date,gallons,unit,confidence,note
+1,front,11-20,2026-11-20,52.0,191,ok,
+2,front,11-21,2026-11-21,165,233,check,could be 16.5 — decimal point unclear
+3,front,11-21,2026-11-21,86.3,201,ok,
+4,front,11-21,2026-11-21,38,2153,check,could be 32
+5,front,11-21,2026-11-21,6.4,190,check,one read said 64
+6,front,11-21,2026-11-21,120.0,2150,ok,
+7,front,11-22,2026-11-22,50,2153,check,gallons could be 32
+8,front,11-22,2026-11-22,37.3,171,check,one read said 32.3
+9,front,11-22,2026-11-22,54.0,207,ok,
+10,front,11-22,2026-11-22,96.0,240,check,one read said 90.0
+11,front,11-22,2026-11-22,65.0,2152,ok,
+12,front,11-22,2026-11-22,107.0,201,ok,
+13,front,11-23,2026-11-23,167.0,2161,check,one read said 16.0
+14,front,11-23,2026-11-23,42.0,231,ok,
+15,front,11-23,2026-11-23,101,233,check,reads: 101 / 121 / 12.1 / 10.4
+16,front,11-23,2026-11-23,,2142,check,GALLONS CELL BLANK on the sheet
+17,front,11-23,2026-11-23,70.0,191,ok,
+18,front,11-23,2026-11-23,43.0,231,check,unit reads 231 or 2131
+19,front,11-23,2026-11-23,91.0,2154,ok,
+20,front,11-24,2026-11-24,79.0,231,ok,
+21,front,11-24,2026-11-24,111.0,232,check,may be struck through on the sheet
+22,front,11-24,2026-11-24,88.0,180,ok,
+23,front,11-24,2026-11-24,72.7,171,check,one read said 77.7
+24,front,11-24,2026-11-24,74.4,201,check,unit reads 201 / 206
+25,front,11-24,2026-11-24,13.8,pickup,ok,unit written as 'Pickup'
+26,front,11-25,2026-11-25,96,2150,ok,
+27,front,11-25,2026-11-25,126.0,240,ok,
+28,front,11-25,2026-11-25,69,260,ok,
+29,front,11-26,2026-11-26,73,2153,ok,
+30,front,11-26,2026-11-26,80.3,201,ok,
+31,front,11-26,2026-11-26,125,233,check,one read said 12.5
+32,front,11-26,2026-11-26,98.0,180,ok,
+33,front,11-26,2026-11-26,48.2,201,ok,
+34,front,11-26,2026-11-26,61.3,191,ok,
+35,front,11-27,2026-11-27,56,2153,check,one read said 86
+36,front,11-27,2026-11-27,66,190,check,reads: 66 / 68 / 86
+37,front,11-27,2026-11-27,48.0,240,ok,
+38,front,11-27,2026-11-27,133.0,2152,ok,
+39,front,11-27,2026-11-27,46.6,171,check,one read said 42.6
+40,front,11-27,2026-11-27,13.9,pickup,ok,unit written as 'Pickup'
+41,front,11-27,2026-11-27,127.9,2142,check,unit read as 2142 or 242
+42,front,11-27,2026-11-27,68,190,check,second 190 row same day — confirm real
+43,front,11-28,2026-11-28,53.6,231,ok,
+44,front,11-28,2026-11-28,74.6,201,ok,
+45,front,11-28,2026-11-28,78.6,2150,ok,
+46,front,11-28,2026-11-28,20.0,74,check,unit reads 74 or 174; gallons once read 120.0
+47,front,11-28,2026-11-28,100.0,240,ok,
+48,front,11-28,2026-11-28,12.0,232,check,reads 12.0 or 120
+49,front,11-28,2026-11-28,59.0,180,ok,
+50,front,11-28,2026-11-28,42,171,check,could be 46
+51,front,11-28,2026-11-28,58.0,191,ok,
+52,front,11-28,2026-11-28,40,2154,check,could be 46
+53,front,11-28,2026-11-28,132.3,260,ok,
+54,front,11-29,2026-11-29,197.0,2161,ok,
+55,front,11-29,2026-11-29,48.5,231,ok,
+56,front,11-29,2026-11-29,79.7,233,check,reads: 79.7 / 79.2 / 29.2
+57,front,11-29,2026-11-29,55,190,ok,
+58,front,11-29,2026-11-29,90.0,180,ok,
+59,back,11-29,2026-11-29,8.7,190,check,second 11-29 fill for 190 on the back page — confirm; reads 8.7 or 87
+60,back,11-30,2026-11-30,8.4,2150,check,"worst row: gallons 8.4 / 87 / 94, unit 2150 or 3180"
+61,back,11-30,2026-11-30,93.0,2152,ok,
+62,back,11-30,2026-11-30,44.8,171,check,one read said 44.0
+63,back,11-30,2026-11-30,6.1,201,check,one read said 61; margin note 'os 11-11'
+64,back,11-31,,30,192,check,DATE 11-31 DOES NOT EXIST — probably 11-30 or 12-01; gallons 30 or 50
+65,back,12-1,2026-12-01,128.0,240,ok,
+66,back,12-2,2026-12-02,119.0,2161,ok,
+67,back,12-2,2026-12-02,48,192,ok,
+68,back,12-2,2026-12-02,10.2,231,check,reads 10.2 or 102
+69,back,12-2,2026-12-02,10.7,232,check,reads 10.7 or 107
+70,back,12-2,2026-12-02,94.5,2142,ok,
+71,back,12-2,2026-12-02,69.6,201,ok,
+72,back,12-2,2026-12-02,62.1,180,ok,
+73,back,12-3,2026-12-03,36.3,231,check,one read said 34.3
+74,back,12-3,2026-12-03,28,192,check,one read said 29
+75,back,12-3,2026-12-03,10.4,233,check,reads 10.4 or 104
+76,back,12-3,2026-12-03,30,190,check,one read said 50
+77,back,12-3,2026-12-03,30,2131,ok,
+78,back,12-3,2026-12-03,60.4,171,ok,
+79,back,12-3,2026-12-03,,190,check,GALLONS CELL BLANK on the sheet
+80,back,12-4,2026-12-04,36,192,ok,
+81,back,12-4,2026-12-04,53,237,check,unit reads 237 or 232
+82,back,12-4,2026-12-04,137.0,240,check,reads 137.0 or 37.0
+83,back,12-4,2026-12-04,58.7,171,check,one read said 38.7
+84,back,12-4,2026-12-04,65.0,202,ok,
+85,back,12-4,2026-12-04,83.0,201,ok,
+86,back,12-4,2026-12-04,15.0,pickup,ok,unit written as 'Pickup'
+87,back,12-5,2026-12-05,43,192,ok,
+88,back,12-5,2026-12-05,195.4,180,check,one read said 195.0; one said 195.4
+89,back,12-5,2026-12-05,49.5,231,ok,
+90,back,12-5,2026-12-05,143.3,266,check,unit reads 266 or 268
+91,back,12-5,2026-12-05,6.6,190,check,reads 6.6 or 66
+92,back,12-6,2026-12-06,87.9,233,ok,
+93,back,12-6,2026-12-06,40.6,171,ok,
+94,back,12-6,2026-12-06,74.0,191,ok,

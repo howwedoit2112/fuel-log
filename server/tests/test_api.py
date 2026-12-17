@@ -63,6 +63,10 @@ def test_sync_shape():
     assert body["trucks"] == []
     assert body["entries"] == []
     assert body["users"][0]["username"] == "derek"
+    # the phone refreshes its cached role from here, so a server-side role change
+    # takes effect on the next sync instead of only at the next sign-in
+    assert body["me"]["username"] == "derek"
+    assert body["me"]["role"] == "admin"
 
 
 def test_truck_and_entry_flow():
@@ -96,6 +100,37 @@ def test_truck_and_entry_flow():
     assert rows[0]["mpg"] is None
     assert rows[1]["interval_miles"] == 400
     assert abs(rows[1]["mpg"] - 4.0) < 1e-9  # 400 mi / 100 gal
+
+
+def test_tank_only_fill_has_no_miles_or_mpg():
+    """A fill with no odometer (shop-tank sheet) records gallons and nothing else."""
+    h = login()
+    truck_id = client.post("/api/trucks", json={"number": "190"}, headers=h).json()["id"]
+    r = client.post("/api/entries", json={
+        "truck_id": truck_id, "gallons_milli": 47_000, "mileage": 0,
+    }, headers=h)
+    assert r.status_code == 200, r.text
+    tank_id = r.json()["id"]
+    assert r.json()["odometer_reset"] is False
+
+    # A real odometer fill after it must still compute normally, ignoring the tank row.
+    a = client.post("/api/entries", json={
+        "truck_id": truck_id, "gallons_milli": 100_000, "mileage": 1000, "confirm": True,
+    }, headers=h).json()["id"]
+    b = client.post("/api/entries", json={
+        "truck_id": truck_id, "gallons_milli": 100_000, "mileage": 1400, "confirm": True,
+    }, headers=h).json()["id"]
+
+    rows = {e["id"]: e for e in client.get("/api/sync", headers=h).json()["entries"]}
+    assert rows[tank_id]["mileage"] == 0
+    assert rows[tank_id]["delta_miles"] is None and rows[tank_id]["mpg"] is None
+    assert rows[tank_id]["gallons"] == 47.0
+    assert rows[b]["interval_miles"] == 400
+    assert abs(rows[b]["mpg"] - 4.0) < 1e-9   # 400 mi / 100 gal since the previous odometer fill
+
+    # Leave the shared test database as we found it (later tests assert exact counts).
+    for entry_id in (tank_id, a, b):
+        assert client.delete(f"/api/entries/{entry_id}", headers=h).status_code == 200
 
 
 def test_lower_mileage_requires_confirmation():

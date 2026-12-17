@@ -223,7 +223,7 @@ fun SettingsScreen(db: SQLiteDatabase, version: Int, onChanged: () -> Unit, onSi
 
         Spacer(Modifier.height(14.dp))
         Text(
-            "Fuel Log 0.4 · server-backed, offline-tolerant · the NAS mirror runs on the server",
+            "Fuel Log 0.5.0 · server-backed, offline-tolerant · the NAS mirror runs on the server",
             color = TextDim, fontSize = 11.sp
         )
         Spacer(Modifier.height(20.dp))
