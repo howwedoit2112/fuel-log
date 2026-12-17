@@ -70,6 +70,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("csv_path")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--only-ok", action="store_true",
+                    help="skip rows whose confidence is not 'ok' (the reviewed CSV flags uncertain reads)")
     ap.add_argument("--user", default="dthomas")
     args = ap.parse_args()
 
@@ -81,8 +83,11 @@ def main() -> None:
     trucks = {t["number"]: t["id"] for t in existing["trucks"]}
     print(f"{len(existing['entries'])} entries and {len(trucks)} trucks already on the server")
 
-    skip, new_units, posted, already = [], set(), 0, 0
+    skip, excluded, new_units, posted, already = [], [], set(), 0, 0
     for r in rows:
+        if args.only_ok and (r.get("confidence") or "").strip() != "ok":
+            excluded.append(r["row"])
+            continue
         unit = (r["unit"] or "").strip()
         gallons = (r["gallons"] or "").strip()
         date = (r["date"] or "").strip()
@@ -122,6 +127,8 @@ def main() -> None:
     print(f"\n{verb} {posted} fills{tail}")
     if args.dry_run and new_units:
         print(f"would create {len(new_units)} trucks: {', '.join(sorted(new_units))}")
+    if excluded:
+        print(f"excluded {len(excluded)} rows with confidence != ok (--only-ok): rows {', '.join(excluded)}")
     if skip:
         print(f"skipped {len(skip)} incomplete rows:")
         for row_id, why in skip:
